@@ -96,14 +96,33 @@ begin
   Result := ExpandConstant('{param:TestInstall|0}') = '1';
 end;
 
+function GetLongPathName(ShortPath, LongPath: String; BufferLength: Cardinal): Cardinal;
+  external 'GetLongPathNameW@kernel32.dll stdcall';
+
+function IsBelowDirectory(Target, Parent: String): Boolean;
+begin
+  Parent := AddBackslash(Parent);
+  Result := (Length(Target) > Length(Parent)) and
+    (CompareText(Copy(Target, 1, Length(Parent)), Parent) = 0);
+end;
+
 function IsTemporaryTestDestination(Path: String): Boolean;
 var
-  TempParent, Target: String;
+  TempParent, LongTempParent, Target: String;
+  LongLength: Cardinal;
 begin
-  TempParent := AddBackslash(ExtractFileDir(ExpandConstant('{tmp}')));
+  Result := False;
+  if Path = '' then Exit;
+  TempParent := ExtractFileDir(ExpandConstant('{tmp}'));
   Target := ExpandFileName(Path);
-  Result := (Path <> '') and (Length(Target) > Length(TempParent)) and
-    (CompareText(Copy(Target, 1, Length(TempParent)), TempParent) = 0);
+  Result := IsBelowDirectory(Target, TempParent);
+  if Result then Exit;
+  { Inno can create its protected temp directory using an 8.3 path. }
+  SetLength(LongTempParent, 32768);
+  LongLength := GetLongPathName(TempParent, LongTempParent, Length(LongTempParent));
+  if (LongLength = 0) or (LongLength >= Length(LongTempParent)) then Exit;
+  SetLength(LongTempParent, LongLength);
+  Result := IsBelowDirectory(Target, LongTempParent);
 end;
 
 procedure ShowSetupStage(Stage, Detail: String);
