@@ -16,6 +16,19 @@ $msbuild = & $vswhere -version '[18.0,19.0)' -latest -products '*' -requires Mic
 if (-not $msbuild) { throw 'Visual Studio 2026 MSBuild with desktop C++ tools is required.' }
 [xml]$bridgeProject = Get-Content src/VsMcp.Bridge/VsMcp.Bridge.csproj -Raw
 $version = $bridgeProject.Project.PropertyGroup.Version
+$vsix = Join-Path $projectRoot "src/VsMcp.Vsix/bin/$Configuration/net472/VsMcp.vsix"
+if (-not (Test-Path -LiteralPath $vsix)) { throw "Build the $Configuration VSIX before building Setup: $vsix" }
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$archive = [IO.Compression.ZipFile]::OpenRead($vsix)
+try {
+    $reader = [IO.StreamReader]::new($archive.GetEntry('extension.vsixmanifest').Open())
+    try { [xml]$manifestXml = $reader.ReadToEnd() } finally { $reader.Dispose() }
+    $identity = $manifestXml.SelectSingleNode('//*[local-name()="Identity"]')
+    if ($identity.GetAttribute('Version') -ne $version) { throw 'The bundled VSIX and Bridge versions must match.' }
+    $vsixId = $identity.GetAttribute('Id')
+    if ($vsixId -cnotmatch '^[A-Za-z0-9._-]+$') { throw 'The bundled VSIX has an invalid extension ID.' }
+} finally { $archive.Dispose() }
+$vsixHash = (Get-FileHash -LiteralPath $vsix -Algorithm SHA256).Hash.ToLowerInvariant()
 & $msbuild src/VsMcp.Launcher/VsMcp.Launcher.vcxproj "-p:Configuration=$Configuration" -p:Platform=x64 -v:minimal -nologo
 if ($LASTEXITCODE -ne 0) { throw 'Launcher build failed.' }
 # Use a fresh publish directory so a framework-dependent or stale file can never enter Setup.
@@ -40,10 +53,12 @@ $lines = Get-ChildItem -LiteralPath $payload -File -Recurse | Sort-Object FullNa
 $buildId = "$version-$((Get-FileHash -LiteralPath $manifest).Hash.Substring(0,16).ToLowerInvariant())"
 $launcher = Join-Path $projectRoot "src/VsMcp.Launcher/bin/$Configuration/VsMcp.Launcher.exe"
 $launcherHash = (Get-FileHash -LiteralPath $launcher).Hash.ToLowerInvariant()
-& $Iscc /Q "/DAppVersion=$version" "/DBuildId=$buildId" "/DLauncher=$launcher" "/DLauncherSha256=$launcherHash" "/DPayload=$payload" "/DManifest=$manifest" "/DOutputDir=$output" installer/Bridge.iss
-if ($LASTEXITCODE -ne 0) { throw 'Bridge Setup compilation failed.' }
+$defines = @("/DAppVersion=$version", "/DLauncher=$launcher", "/DLauncherSha256=$launcherHash",
+    "/DPayload=$payload", "/DManifest=$manifest", "/DVsix=$vsix", "/DVsixId=$vsixId", "/DVsixSha256=$vsixHash")
+& $Iscc /Q @defines "/DBuildId=$buildId" "/DOutputDir=$output" installer/Bridge.iss
+if ($LASTEXITCODE -ne 0) { throw 'VS MCP Setup compilation failed.' }
 if ($IncludeUpgradeTestFixture) {
-    & $Iscc /Q "/DAppVersion=$version" "/DBuildId=$buildId-testupgrade" "/DLauncher=$launcher" "/DLauncherSha256=$launcherHash" "/DPayload=$payload" "/DManifest=$manifest" "/DOutputDir=$output/test-upgrade" installer/Bridge.iss
+    & $Iscc /Q @defines "/DBuildId=$buildId-testupgrade" "/DOutputDir=$output/test-upgrade" installer/Bridge.iss
     if ($LASTEXITCODE -ne 0) { throw 'Upgrade test fixture compilation failed.' }
 }
-Write-Output "Bridge Setup: $output/VsMcp.Bridge.Setup.exe"
+Write-Output "VS MCP Setup: $output/VsMcp.Setup.exe"

@@ -8,9 +8,9 @@ Give MCP agents access to Visual Studio 2026's C++ and C# development capabiliti
 
 ## Installation and connection
 
-Using VS MCP requires Windows x64 and Visual Studio 2026. Install both `VsMcp-<version>.vsix` and `VsMcp.Bridge.Setup-<version>.exe` from the same release. Bridge Setup includes its .NET runtime; no separate .NET 10 installation or administrator permission is required.
+Using VS MCP requires Windows x64 and Visual Studio 2026. Run `VsMcp.Setup-<version>.exe` and select the Visual Studio installation to update. Setup installs the bundled VSIX, the Bridge with its .NET runtime, and the discovery skill for the current user.
 
-Bridge Setup also installs the `visual-studio` skill for the current user. Codex discovers it under `%USERPROFILE%\.agents\skills\vs-mcp\`, and Claude Code can load the `vs-mcp` plugin under `%USERPROFILE%\.claude\skills\vs-mcp\`. Start a new conversation after installation. Configure the MCP connection separately using the launcher below. Setup refreshes the shipped skill on upgrade and removes its files on uninstall.
+Codex discovers the `visual-studio` skill under `%USERPROFILE%\.agents\skills\vs-mcp\`. Claude Code can load the `vs-mcp` plugin under `%USERPROFILE%\.claude\skills\vs-mcp\`. Start a new conversation after installation. Configure the MCP connection separately using the launcher below. Setup refreshes the shipped skill on upgrade and removes its files on uninstall.
 
 The extension uses the connected Visual Studio installation's shared .NET assemblies and binding policy, rather than requiring a fixed assembly patch version. The stdio bridge runs separately with its bundled runtime.
 
@@ -20,16 +20,18 @@ To have an agent download, install and configure VS MCP, paste this request:
 Please install VS MCP and configure it for my current MCP client on Windows.
 
 1. Find the installed Visual Studio 2026 instance. If several instances are available, ask which one to use.
-2. Download VsMcp-<version>.vsix and VsMcp.Bridge.Setup-<version>.exe from the same latest stable release at https://github.com/renhaoyeh/vs-mcp/releases. If either asset is unavailable, report that instead of claiming installation succeeded.
-3. Use the selected Visual Studio installation's VSIXInstaller to install the VSIX. If Visual Studio must be closed, ask me to save my work and close it before continuing. Run Bridge Setup for my account; it bundles .NET, so do not install .NET separately.
+2. Download VsMcp.Setup-<version>.exe from the latest stable release at https://github.com/renhaoyeh/vs-mcp/releases.
+3. Ask me to save my work and close the selected Visual Studio, then run Setup and select that installation. Tell me that the option to remove the existing extension first is selected by default and that I can clear it for a normal upgrade.
 4. Confirm that %LOCALAPPDATA%\Programs\VsMcp\VsMcp.Launcher.exe and mcp-config.json exist. Resolve the launcher to the actual full path for my account. Bridge installation does not require starting Visual Studio.
 5. Add a server named visual-studio to my current MCP client's configuration, using that full executable path and the client's supported configuration format. Preserve other existing settings. If the client needs to reload or restart, tell me what to do.
 6. Once the tools are available, call list_vs_instances, connect_vs_instance with the selected pid and instanceId, then get_vs_info to verify the intended Visual Studio instance. Report the installed version and actual verification result; if verification is blocked, explain the blocker.
 ```
 
-Download `VsMcp-<version>.vsix` and `VsMcp.Bridge.Setup-<version>.exe` from GitHub Releases. The `Release VSIX and Bridge` GitHub Actions workflow also supports manual runs; download the `VsMcp-release` artifact from the completed run.
+Download `VsMcp.Setup-<version>.exe` from GitHub Releases. The `Release VSIX and Bridge` GitHub Actions workflow also supports manual runs. Download the `VsMcp-release` artifact from the completed run.
 
-Install the VSIX and run Bridge Setup. Setup installs into `%LOCALAPPDATA%\Programs\VsMcp`, registers an uninstaller in Windows Installed apps, and opens `mcp-config.json` for copying into your client. It does not modify client settings. Configure your MCP client with the full launcher path for your account:
+Interactive Setup selects **Remove the existing VS MCP extension first** by default. Leave it selected for a same-version reinstall, or clear it for a normal upgrade. Setup uses the selected Visual Studio's VSIX Installer for both operations and selects the Bridge after VSIX setup succeeds. Silent Setup removes the existing extension first only with `/ReplaceVsix=1`.
+
+Setup opens `configure-mcp-agent.txt` after installation. Paste it into your agent to register `visual-studio` in your MCP client. The agent resolves `%LOCALAPPDATA%\Programs\VsMcp\VsMcp.Launcher.exe` for your Windows account. For manual setup, use the generated `mcp-config.json` or enter the full launcher path:
 
 ```json
 {
@@ -43,9 +45,9 @@ Install the VSIX and run Bridge Setup. Setup installs into `%LOCALAPPDATA%\Progr
 
 Call `list_vs_instances`, then `connect_vs_instance` with the selected `pid` and `instanceId`. The bridge reads registrations from `%LOCALAPPDATA%\VsMcp\instances`, verifies the process and queries live identity. It stays available with no VS open, but IDE operations require a bound, running instance. It does not launch VS. Closing and restarting VS requires selecting its new instance explicitly. A connection failure never causes an automatic retry of a tool call; later calls establish fresh connections to the same bound instance. If a call reports `outcomeUnknown`, inspect its effects before retrying.
 
-Setup places each complete Bridge build under `versions/`, verifies every file against its SHA-256 manifest, then atomically selects it in `current.txt`. Existing connections keep running their original version; restart the MCP connection after upgrading to use the new version. The launcher path stays unchanged. When the native launcher itself changes, Setup uses Windows Restart Manager to close the launchers using that installation and their Bridge children before replacement. Interactive Setup asks to close them; silent Setup closes them automatically. Reconnect MCP afterwards. Visual Studio and MCP client applications stay open. Close MCP clients before uninstalling; previous versions are retained until uninstall.
+Setup places each complete Bridge build under `versions/`, verifies every file against its SHA-256 manifest, then atomically selects it in `current.txt`. Reconnect MCP after upgrading to use the new version. The launcher path stays unchanged. When the native launcher changes, Setup uses Windows Restart Manager to close the affected launchers and their Bridge children before replacement. Windows Installed apps removes the Bridge and its shipped skills. Remove the VSIX from Visual Studio's Manage Extensions.
 
-**Upgrading from 0.5.0 or earlier:** install Bridge Setup, replace the old `%LOCALAPPDATA%\VsMcp\Bridge\VsMcp.Bridge.exe` command with the launcher path above, then restart the MCP connection. The VSIX no longer copies Bridge files at startup. Setup leaves the legacy directory and running processes untouched; remove that old directory only after all clients have migrated and stopped using it. Verify `serverInfo.version` in the MCP initialization response as well as the VS extension version; an Installed badge alone does not verify a working connection.
+**Upgrading from 0.5.0 or earlier** requires updating the MCP command from `%LOCALAPPDATA%\VsMcp\Bridge\VsMcp.Bridge.exe` to the launcher path above. Reconnect MCP and verify the Bridge server version and the VS extension version.
 
 Direct HTTP clients can still use `http://127.0.0.1:18770/mcp`. Without `VS_MCP_PORT`, VS first tries port 18770 and chooses a free port on collision; the bridge discovers the assigned endpoint. Setting `VS_MCP_PORT` before starting VS fixes the port and disables fallback. The server listens only on loopback and validates Host/Origin; it currently has no authentication token. Bridge requests additionally identify the selected registration so a reused port cannot redirect a call to another instance.
 

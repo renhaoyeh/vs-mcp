@@ -19,6 +19,18 @@ public sealed class InstallationTests
         Assert.StartsWith(expectedVersion + "-", selected);
         using var config = JsonDocument.Parse(File.ReadAllText(Path.Combine(install.Root, "mcp-config.json")));
         Assert.Equal(install.Launcher, config.RootElement.GetProperty("mcpServers").GetProperty("visual-studio").GetProperty("command").GetString());
+        var prompt = File.ReadAllText(Path.Combine(install.Root, "configure-mcp-agent.txt"));
+        Assert.Contains("Add or update only the visual-studio entry.", prompt);
+        Assert.Contains("Name: visual-studio", prompt);
+        Assert.Contains("Transport: stdio", prompt);
+        Assert.Contains(@"Command: %LOCALAPPDATA%\Programs\VsMcp\VsMcp.Launcher.exe", prompt);
+        Assert.Contains("Arguments: none", prompt);
+        Assert.Contains("Expand %LOCALAPPDATA% before saving the command.", prompt);
+        Assert.Contains("use the command from the mcp-config.json", prompt);
+        Assert.DoesNotContain(install.Launcher, prompt);
+        Assert.DoesNotContain("list_vs_instances", prompt);
+        Assert.DoesNotContain("connect_vs_instance", prompt);
+        Assert.DoesNotContain("get_vs_info", prompt);
         var trace = new System.Collections.Concurrent.ConcurrentQueue<string>();
         await using var client = await McpClient.CreateAsync(new StdioClientTransport(new StdioClientTransportOptions
         {
@@ -194,6 +206,7 @@ public sealed class InstallationTests
         Assert.Equal(0, process.ExitCode);
         Assert.False(File.Exists(install.Launcher));
         Assert.False(File.Exists(install.Pointer));
+        Assert.False(File.Exists(Path.Combine(install.Root, "configure-mcp-agent.txt")));
         Assert.False(File.Exists(Path.Combine(install.Root, "versions", version, "VsMcp.Bridge.exe")));
         Assert.False(File.Exists(Path.Combine(install.Root, "versions", upgradedVersion, "VsMcp.Bridge.exe")));
         Assert.False(File.Exists(codexSkill));

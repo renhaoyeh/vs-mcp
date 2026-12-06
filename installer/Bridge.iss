@@ -7,7 +7,7 @@
 
 [Setup]
 AppId={{13710E01-3D60-4F54-8C60-9D94A824BBA9}
-AppName=VS MCP Bridge
+AppName=VS MCP
 AppVersion={#AppVersion}
 AppPublisher=VS MCP
 DefaultDirName={localappdata}\Programs\VsMcp
@@ -17,7 +17,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 OutputDir={#OutputDir}
-OutputBaseFilename=VsMcp.Bridge.Setup
+OutputBaseFilename=VsMcp.Setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -39,23 +39,27 @@ Source: "{#Launcher}"; DestDir: "{app}"; Flags: ignoreversion; Check: LauncherNe
 ; An immutable content-addressed payload never overwrites a running Bridge, even on reinstall.
 Source: "{#Payload}\*"; DestDir: "{app}\versions\{#BuildId}"; Flags: onlyifdoesntexist recursesubdirs createallsubdirs
 Source: "{#Manifest}"; Flags: dontcopy
+Source: "{#Vsix}"; DestName: "VsMcp.vsix"; Flags: dontcopy
 ; Inno tracks the shipped files for uninstall and preserves other skills.
 Source: "..\skills\*"; DestDir: "{code:CodexSkillsDir}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\skills\*"; DestDir: "{code:ClaudeSkillsDir}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\MCP configuration"; Filename: "{sys}\notepad.exe"; Parameters: """{app}\mcp-config.json"""; Check: not IsTestInstall
+Name: "{group}\Configure VS MCP with an agent"; Filename: "{sys}\notepad.exe"; Parameters: """{app}\configure-mcp-agent.txt"""; Check: not IsTestInstall
 Name: "{group}\Uninstall VS MCP Bridge"; Filename: "{uninstallexe}"; Check: not IsTestInstall
 
 [Run]
-Filename: "{sys}\notepad.exe"; Parameters: """{app}\mcp-config.json"""; Description: "Open MCP configuration (copy it into your MCP client)"; Flags: postinstall nowait skipifsilent; Check: InstallationVerified
+Filename: "{sys}\notepad.exe"; Parameters: """{app}\configure-mcp-agent.txt"""; Description: "Open the prompt to paste into your MCP agent"; Flags: postinstall nowait skipifsilent; Check: InstallationVerified
 
 [UninstallDelete]
 Type: files; Name: "{app}\current.txt"
 Type: files; Name: "{app}\mcp-config.json"
+Type: files; Name: "{app}\configure-mcp-agent.txt"
 
 [Code]
-var VerificationFailed: Boolean;
+var
+  VerificationFailed: Boolean;
+  FinalizingPage: TOutputMarqueeProgressWizardPage;
 
 function InstallationVerified: Boolean;
 begin
@@ -71,7 +75,7 @@ end;
 procedure CurPageChanged(CurPageID: Integer);
 begin
   if (CurPageID = wpFinished) and VerificationFailed then
-    WizardForm.FinishedLabel.Caption := 'Bridge verification failed. The previously selected version has been preserved. Review the Setup error and log before retrying.';
+    WizardForm.FinishedLabel.Caption := 'VS MCP setup did not complete. The previous Bridge selection has been preserved. Review the Setup error and log before retrying.';
 end;
 
 function IsTestInstall: Boolean;
@@ -79,6 +83,25 @@ begin
   { Isolated smoke tests must not change the user's installed-app registration. }
   Result := ExpandConstant('{param:TestInstall|0}') = '1';
 end;
+
+function IsTemporaryTestDestination(Path: String): Boolean;
+var
+  TempParent, Target: String;
+begin
+  TempParent := AddBackslash(ExtractFileDir(ExpandConstant('{tmp}')));
+  Target := ExpandFileName(Path);
+  Result := (Path <> '') and (Length(Target) > Length(TempParent)) and
+    (CompareText(Copy(Target, 1, Length(TempParent)), TempParent) = 0);
+end;
+
+procedure ShowSetupStage(Stage, Detail: String);
+begin
+  Log('Setup stage: ' + Stage);
+  if FinalizingPage <> nil then
+    FinalizingPage.SetText(Stage, Detail);
+end;
+
+#include "VisualStudio.iss"
 
 function SkillUserHome: String;
 begin
@@ -113,14 +136,35 @@ begin
     Result := GetSHA256OfFile(Target) <> '{#LauncherSha256}';
 end;
 
-procedure CurStepChanged(CurStep: TSetupStep);
+procedure WriteMcpConnectionFiles;
+var
+  LauncherPath, Config, AgentPrompt: String;
+begin
+  LauncherPath := ExpandConstant('{app}\VsMcp.Launcher.exe');
+  Config := LauncherPath;
+  StringChangeEx(Config, '\', '\\', True);
+  Config := '{' + #13#10 + '  "mcpServers": {' + #13#10 + '    "visual-studio": {' + #13#10 +
+    '      "command": "' + Config + '"' + #13#10 + '    }' + #13#10 + '  }' + #13#10 + '}' + #13#10;
+  if not SaveStringToFile(ExpandConstant('{app}\mcp-config.json'), UTF8Encode(Config), False) then
+    RaiseException('MCP configuration could not be written.');
+
+  AgentPrompt :=
+    'Register VS MCP in this client. Add or update only the visual-studio entry.' + #13#10#13#10 +
+    'Name: visual-studio' + #13#10 +
+    'Transport: stdio' + #13#10 +
+    'Command: %LOCALAPPDATA%\Programs\VsMcp\VsMcp.Launcher.exe' + #13#10 +
+    'Arguments: none' + #13#10#13#10 +
+    'Expand %LOCALAPPDATA% before saving the command. For a custom install, use the command from the mcp-config.json generated in the install folder.' + #13#10;
+  if not SaveStringToFile(ExpandConstant('{app}\configure-mcp-agent.txt'), UTF8Encode(AgentPrompt), False) then
+    RaiseException('The setup instructions for the MCP agent could not be written.');
+end;
+
+procedure FinalizeInstallation;
 var
   Lines: TArrayOfString;
   Index, Separator: Integer;
-  RelativeName, Expected, Target, PointerTemp, Config: String;
+  RelativeName, Expected, Target, PointerTemp: String;
 begin
-  if CurStep <> ssPostInstall then Exit;
-  VerificationFailed := True;
   ExtractTemporaryFile('payload.sha256');
   if not LoadStringsFromFile(ExpandConstant('{tmp}\payload.sha256'), Lines) then
     RaiseException('Cannot read the Bridge payload manifest.');
@@ -134,12 +178,10 @@ begin
     if GetSHA256OfFile(Target) <> Expected then
       RaiseException('Bridge verification failed: ' + RelativeName + '. The previously selected Bridge has been preserved.');
   end;
-  Config := ExpandConstant('{app}\VsMcp.Launcher.exe');
-  StringChangeEx(Config, '\', '\\', True);
-  Config := '{' + #13#10 + '  "mcpServers": {' + #13#10 + '    "visual-studio": {' + #13#10 +
-    '      "command": "' + Config + '"' + #13#10 + '    }' + #13#10 + '  }' + #13#10 + '}' + #13#10;
-  if not SaveStringToFile(ExpandConstant('{app}\mcp-config.json'), UTF8Encode(Config), False) then
-    RaiseException('MCP configuration could not be written.');
+  InstallSelectedVsix;
+  ShowSetupStage('Preparing MCP connection files', 'Writing the configuration instructions for your MCP client.');
+  WriteMcpConnectionFiles;
+  ShowSetupStage('Activating the verified Bridge', 'Selecting the installed Bridge version.');
   { Same-volume rename is the final commit, after every payload file is verified. }
   PointerTemp := ExpandConstant('{app}\current-') + '{#BuildId}' + '.tmp';
   if not SaveStringToFile(PointerTemp, '{#BuildId}' + #13#10, False) then
@@ -149,9 +191,31 @@ begin
   VerificationFailed := False;
 end;
 
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep <> ssPostInstall then Exit;
+  VerificationFailed := True;
+  ShowSetupStage('Verifying Bridge files', 'Checking the installed files before enabling the Bridge.');
+  try
+    if FinalizingPage <> nil then begin
+      FinalizingPage.Show;
+      FinalizingPage.Animate;
+    end;
+    FinalizeInstallation;
+  finally
+    if FinalizingPage <> nil then FinalizingPage.Hide;
+  end;
+end;
+
 procedure InitializeWizard;
 begin
+  if IsTestInstall and not IsTemporaryTestDestination(ExpandConstant('{param:DIR|}')) then
+    RaiseException('Test installation requires an explicit /DIR below the temporary directory.');
+  InitializeVsixPage;
+  if not WizardSilent then
+    FinalizingPage := CreateOutputMarqueeProgressPage('Finishing VS MCP setup',
+      'Please keep Visual Studio closed until Setup finishes.');
   WizardForm.FinishedLabel.Caption :=
-    'VS MCP Bridge and the Visual Studio skill for Codex and Claude Code are installed.' + #13#10#13#10 +
-    'Copy the visual-studio entry from mcp-config.json into your MCP client, preserving its other settings. Restart the MCP connection and start a new conversation to load the skill.';
+    'VS MCP and the Visual Studio skill for Codex and Claude Code are installed.' + #13#10#13#10 +
+    'Paste the prompt from configure-mcp-agent.txt into your agent to add VS MCP to your client. For manual setup, use mcp-config.json.';
 end;

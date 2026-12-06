@@ -13,10 +13,7 @@ try {
 } finally { $archive.Dispose() }
 $release = Join-Path $projectRoot "artifacts/release/$version"
 New-Item -ItemType Directory -Force -Path $release | Out-Null
-$assets = @{
-    "VsMcp-$version.vsix" = 'src/VsMcp.Vsix/bin/Release/net472/VsMcp.vsix'
-    "VsMcp.Bridge.Setup-$version.exe" = 'artifacts/bridge/VsMcp.Bridge.Setup.exe'
-}
+$assets = @{ "VsMcp.Setup-$version.exe" = 'artifacts/bridge/VsMcp.Setup.exe' }
 foreach ($name in $assets.Keys) {
     $source = Join-Path $projectRoot $assets[$name]
     if (-not (Test-Path -LiteralPath $source)) { throw "Missing release asset: $source" }
@@ -24,6 +21,10 @@ foreach ($name in $assets.Keys) {
         throw 'Bridge Setup version does not match the release version.'
     }
     Copy-Item -LiteralPath $source -Destination (Join-Path $release $name) -Force
+}
+foreach ($legacy in @("VsMcp-$version.vsix", "VsMcp.Bridge.Setup-$version.exe")) {
+    $stale = Join-Path $release $legacy
+    if (Test-Path -LiteralPath $stale -PathType Leaf) { Remove-Item -LiteralPath $stale }
 }
 $checksums = foreach ($name in ($assets.Keys | Sort-Object)) {
     '{0}  {1}' -f (Get-FileHash -LiteralPath (Join-Path $release $name)).Hash.ToLowerInvariant(), $name
