@@ -1,5 +1,5 @@
 ---
-name: visual-studio
+name: vs-mcp
 description: Use VS MCP to work in a running Visual Studio instance for solution management, C++ or C# builds, unsaved editor buffers, debugging, diagnostics, and tests. Use when the task calls for Visual Studio or depends on live IDE state.
 ---
 
@@ -9,6 +9,8 @@ description: Use VS MCP to work in a running Visual Studio instance for solution
 
 - Use the `visual-studio` MCP server. If it is unavailable, check the client's MCP connection and `%LOCALAPPDATA%\Programs\VsMcp\mcp-config.json` for the installed launcher path. Change client configuration only when the user asks to configure it.
 - Call `list_vs_instances` and match the live solution path or other identity supplied by the user. If multiple instances fit and the intended target is unclear, ask which to use. Bind using `connect_vs_instance` with the chosen `pid` and `instanceId`, then confirm the solution with `get_vs_info`. Work only against the verified instance and include its PID and solution path in the result when available. A restarted IDE requires fresh discovery and explicit binding.
+
+- Use `launch_vs_instance` with the authorized absolute solution path to reuse an existing matching instance or start one. Pass `forceNew: true` only when the user explicitly asks for a separate process even if the solution is already open. If several running instances match, ask which one to use. If several installations are available, use the installation the user chooses. Connect to the returned PID and instanceId, then confirm the solution with `get_vs_info`. If the launch is interrupted or unconfirmed, inspect the reported PID and `list_vs_instances` before attempting another launch.
 
 ## Work in the IDE
 

@@ -10,7 +10,7 @@
 
 使用 VS MCP 需要 Windows x64 與 Visual Studio 2026。執行 `VsMcp.Setup-<version>.exe`，選擇要更新的 Visual Studio。安裝程式會替目前帳號安裝隨附的 VSIX、含 .NET runtime 的 Bridge，以及供用戶端探索的 skill。
 
-Codex 從 `%USERPROFILE%\.agents\skills\vs-mcp\` 探索 `visual-studio` skill，Claude Code 可從 `%USERPROFILE%\.claude\skills\vs-mcp\` 載入 `vs-mcp` 外掛。安裝後請開啟新對話，並依下方說明設定 MCP 連線。升級時 Setup 會更新隨附的 skill，解除安裝時會移除它所安裝的檔案。
+Setup 也會替目前帳號安裝 `vs-mcp` skill，Codex 版位於 `%USERPROFILE%\.agents\skills\vs-mcp\SKILL.md`，Claude Code 版位於 `%USERPROFILE%\.claude\skills\vs-mcp\SKILL.md`。安裝後請開啟新對話，並依下方說明另外設定 MCP 連線。升級時 Setup 會更新隨附的 skill，解除安裝時會移除它所安裝的檔案。
 
 擴充套件使用連線之 Visual Studio 安裝所提供的共用 .NET 組件與繫結原則，不要求固定的組件修補版本。stdio 橋接程式則使用隨附的 runtime 獨立執行。
 
@@ -43,7 +43,9 @@ Codex 從 `%USERPROFILE%\.agents\skills\vs-mcp\` 探索 `visual-studio` skill，
 }
 ```
 
-先呼叫 `list_vs_instances`，再用選定的 `pid`、`instanceId` 呼叫 `connect_vs_instance`。橋接程式從 `%LOCALAPPDATA%\VsMcp\instances` 讀取登記資料，核對程序並查詢即時身分資訊。VS 未開啟時橋接仍可使用，但 IDE 操作需要綁定執行中的 VS；橋接不會啟動 VS。關閉並重啟 VS 後，必須明確選擇新的執行個體。連線失敗不會自動重送工具呼叫；後續呼叫會重新連接同一個綁定目標。若回傳 `outcomeUnknown`，應先檢查操作效果再決定是否重試。
+先呼叫 `list_vs_instances`，再用選定的 `pid`、`instanceId` 呼叫 `connect_vs_instance`。橋接程式從 `%LOCALAPPDATA%\VsMcp\instances` 讀取登記資料，核對程序並查詢即時身分資訊。VS 未開啟時橋接仍可使用，但 IDE 操作需要綁定執行中的 VS。關閉並重啟 VS 後，必須明確選擇新的執行個體。連線失敗不會自動重送工具呼叫；後續呼叫會重新連接同一個綁定目標。若回傳 `outcomeUnknown`，應先檢查操作效果再決定是否重試。
+
+呼叫 `launch_vs_instance` 時，以 `solutionPath` 提供已存在的 `.sln` 或 `.slnx` 絕對路徑。工具會優先回傳已開啟同一方案的 VS，找不到時才啟動獨立行程。若同一方案已開啟且明確需要另一個行程，請傳入 `forceNew: true`。若需啟動且有多套 Visual Studio 2026，請以 `devenvPath` 指定選定的安裝。使用回傳的 `pid` 和 `instanceId` 呼叫 `connect_vs_instance` 即可操作指定的 VS。
 
 Setup 將完整 Bridge 放入 `versions/` 下的獨立目錄，逐檔驗證 SHA-256 後才原子更新 `current.txt`。升級後重新連線即可使用新版，Launcher 路徑保持不變。若 Launcher 需要更新，Setup 透過 Windows Restart Manager 關閉對應的 Launcher 和 Bridge 子程序。可在 Windows「已安裝的應用程式」移除 Bridge 和隨附的 skills，VSIX 則透過 Visual Studio 的「管理擴充功能」移除。
 
@@ -53,9 +55,11 @@ Setup 將完整 Bridge 放入 `versions/` 下的獨立目錄，逐檔驗證 SHA-
 
 `execute_code` 以使用者權限在 UI thread 執行任意程式碼，沒有 sandbox、執行逾時或 rollback。任何修改操作若遇到連線中斷，都應先檢查效果，再決定是否重試。
 
+VS MCP 第一次在支援此設定的 Visual Studio 設定檔中載入時（VS 18.11+），會開啟 **Stop solution build after first failure**。初始化後，你可以在 Visual Studio 裡自行關閉。
+
 ## 功能與工具一覽
 
-目前有 **90 個 IDE 工具**，橋接程式另提供 **2 個執行個體管理工具**。首頁依工作分類；完整工具名稱、行為與限制放在各分類文件。
+目前有 **90 個 IDE 工具**，橋接程式另提供 **3 個執行個體管理工具**。首頁依工作分類；完整工具名稱、行為與限制放在各分類文件。
 
 | 工作分類 | 能力摘要 |
 | --- | --- |

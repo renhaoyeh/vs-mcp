@@ -41,8 +41,20 @@ Source: "{#Payload}\*"; DestDir: "{app}\versions\{#BuildId}"; Flags: onlyifdoesn
 Source: "{#Manifest}"; Flags: dontcopy
 Source: "{#Vsix}"; DestName: "VsMcp.vsix"; Flags: dontcopy
 ; Inno tracks the shipped files for uninstall and preserves other skills.
-Source: "..\skills\*"; DestDir: "{code:CodexSkillsDir}"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\skills\*"; DestDir: "{code:ClaudeSkillsDir}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Claude Code reads only <skills>\<name>\SKILL.md, so SKILL.md sits directly in vs-mcp.
+Source: "..\skills\vs-mcp\*"; DestDir: "{code:CodexSkillsDir}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\skills\vs-mcp\*"; DestDir: "{code:ClaudeSkillsDir}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[InstallDelete]
+; 0.6.3 and 0.6.4 nested the skill one level deeper, which Claude Code never loaded.
+Type: files; Name: "{code:CodexSkillsDir}\visual-studio\SKILL.md"
+Type: files; Name: "{code:CodexSkillsDir}\.claude-plugin\plugin.json"
+Type: dirifempty; Name: "{code:CodexSkillsDir}\visual-studio"
+Type: dirifempty; Name: "{code:CodexSkillsDir}\.claude-plugin"
+Type: files; Name: "{code:ClaudeSkillsDir}\visual-studio\SKILL.md"
+Type: files; Name: "{code:ClaudeSkillsDir}\.claude-plugin\plugin.json"
+Type: dirifempty; Name: "{code:ClaudeSkillsDir}\visual-studio"
+Type: dirifempty; Name: "{code:ClaudeSkillsDir}\.claude-plugin"
 
 [Icons]
 Name: "{group}\Configure VS MCP with an agent"; Filename: "{sys}\notepad.exe"; Parameters: """{app}\configure-mcp-agent.txt"""; Check: not IsTestInstall
@@ -216,6 +228,6 @@ begin
     FinalizingPage := CreateOutputMarqueeProgressPage('Finishing VS MCP setup',
       'Please keep Visual Studio closed until Setup finishes.');
   WizardForm.FinishedLabel.Caption :=
-    'VS MCP and the Visual Studio skill for Codex and Claude Code are installed.' + #13#10#13#10 +
+    'VS MCP and the vs-mcp skill for Codex and Claude Code are installed.' + #13#10#13#10 +
     'Paste the prompt from configure-mcp-agent.txt into your agent to add VS MCP to your client. For manual setup, use mcp-config.json.';
 end;

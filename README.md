@@ -10,7 +10,7 @@ Give MCP agents access to Visual Studio 2026's C++ and C# development capabiliti
 
 Using VS MCP requires Windows x64 and Visual Studio 2026. Run `VsMcp.Setup-<version>.exe` and select the Visual Studio installation to update. Setup installs the bundled VSIX, the Bridge with its .NET runtime, and the discovery skill for the current user.
 
-Codex discovers the `visual-studio` skill under `%USERPROFILE%\.agents\skills\vs-mcp\`. Claude Code can load the `vs-mcp` plugin under `%USERPROFILE%\.claude\skills\vs-mcp\`. Start a new conversation after installation. Configure the MCP connection separately using the launcher below. Setup refreshes the shipped skill on upgrade and removes its files on uninstall.
+Setup also installs the `vs-mcp` skill for the current user, at `%USERPROFILE%\.agents\skills\vs-mcp\SKILL.md` for Codex and `%USERPROFILE%\.claude\skills\vs-mcp\SKILL.md` for Claude Code. Start a new conversation after installation. Configure the MCP connection separately using the launcher below. Setup refreshes the shipped skill on upgrade and removes its files on uninstall.
 
 The extension uses the connected Visual Studio installation's shared .NET assemblies and binding policy, rather than requiring a fixed assembly patch version. The stdio bridge runs separately with its bundled runtime.
 
@@ -43,7 +43,9 @@ Setup opens `configure-mcp-agent.txt` after installation. Paste it into your age
 }
 ```
 
-Call `list_vs_instances`, then `connect_vs_instance` with the selected `pid` and `instanceId`. The bridge reads registrations from `%LOCALAPPDATA%\VsMcp\instances`, verifies the process and queries live identity. It stays available with no VS open, but IDE operations require a bound, running instance. It does not launch VS. Closing and restarting VS requires selecting its new instance explicitly. A connection failure never causes an automatic retry of a tool call; later calls establish fresh connections to the same bound instance. If a call reports `outcomeUnknown`, inspect its effects before retrying.
+Call `list_vs_instances`, then `connect_vs_instance` with the selected `pid` and `instanceId`. The bridge reads registrations from `%LOCALAPPDATA%\VsMcp\instances`, verifies the process and queries live identity. It stays available with no VS open, but IDE operations require a bound, running instance. Closing and restarting VS requires selecting its new instance explicitly. A connection failure never causes an automatic retry of a tool call; later calls establish fresh connections to the same bound instance. If a call reports `outcomeUnknown`, inspect its effects before retrying.
+
+Call `launch_vs_instance` with the authorized absolute `solutionPath` to an existing `.sln` or `.slnx`. It reuses a single matching running VS or starts a new process when the solution is absent. Use `forceNew: true` only to explicitly open another process for a solution that is already open. When multiple Visual Studio 2026 installations are available for a new launch, supply the chosen `devenvPath`. Connect using the returned `pid` and `instanceId`.
 
 Setup places each complete Bridge build under `versions/`, verifies every file against its SHA-256 manifest, then atomically selects it in `current.txt`. Reconnect MCP after upgrading to use the new version. The launcher path stays unchanged. When the native launcher changes, Setup uses Windows Restart Manager to close the affected launchers and their Bridge children before replacement. Windows Installed apps removes the Bridge and its shipped skills. Remove the VSIX from Visual Studio's Manage Extensions.
 
@@ -53,9 +55,11 @@ Direct HTTP clients can still use `http://127.0.0.1:18770/mcp`. Without `VS_MCP_
 
 `execute_code` runs arbitrary code with your permissions on the UI thread, without a sandbox, execution timeout or rollback. If a modifying operation is interrupted by a disconnect, inspect its effects before deciding whether to retry.
 
+On the first VS MCP load in a profile that supports the native stop-on-failure setting (VS 18.11+), the extension enables **Stop solution build after first failure**. You can turn it off in Visual Studio after initialization.
+
 ## Tools
 
-There are **90 IDE tools**, plus **2 bridge instance-management tools**. Start with a workflow category; each reference page lists the complete tool names, behavior and limitations.
+There are **90 IDE tools** and **3 bridge instance-management tools**. Start with a workflow category; each reference page lists the complete tool names, behavior and limitations.
 
 | Workflow | Capabilities |
 | --- | --- |
