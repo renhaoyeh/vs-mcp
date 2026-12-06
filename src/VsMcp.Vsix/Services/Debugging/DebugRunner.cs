@@ -29,6 +29,7 @@ namespace VsMcp.Services.Debugging
         private int _sessionGeneration;
         private JObject _dumpRequest;
         public DebugBreakContext BreakContext { get; } = new DebugBreakContext();
+        public bool IsDumpSession => _last?.IsDump == true && _last.Phase != DebugPhase.Ended && _last.Phase != DebugPhase.Failed;
 
         private static readonly JsonSerializer ModeSerializer = JsonSerializer.Create(new JsonSerializerSettings
         {
@@ -307,9 +308,8 @@ namespace VsMcp.Services.Debugging
             else if (mode == dbgDebugMode.dbgBreakMode) Observe(DebugPhase.Break);
             var active = _dte.Solution.IsOpen ? _dte.Solution.SolutionBuild.ActiveConfiguration as SolutionConfiguration2 : null;
             var processes = new JArray();
-            var dumpSession = _last?.IsDump == true && _last.Phase != DebugPhase.Ended && _last.Phase != DebugPhase.Failed;
             foreach (EnvDTE.Process process in _dte.Debugger.DebuggedProcesses)
-                processes.Add(new JObject { ["pid"] = process.ProcessID, ["path"] = process.Name, ["isDump"] = dumpSession });
+                processes.Add(new JObject { ["pid"] = process.ProcessID, ["path"] = process.Name, ["isDump"] = IsDumpSession });
             if (_lastStop?.Phase == DebugPhase.Requested && mode == dbgDebugMode.dbgDesignMode && processes.Count == 0)
                 _lastStop.Phase = DebugPhase.Stopped;
             return new JObject

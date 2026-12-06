@@ -4,7 +4,7 @@
 
 Launch/attach, select processes and frames, inspect variables, set breakpoints and exception policies.
 
-This page lists **31 tools**.
+This page lists **36 tools**.
 
 ## Lifecycle and processes
 
@@ -30,6 +30,22 @@ This page lists **31 tools**.
 | Breakpoints | `debugger_add_breakpoint`, `debugger_list_breakpoints`, `breakpoint_enable`, `debugger_remove_breakpoint` | Add file/line breakpoints with optional conditions; list, enable, disable and remove them. Binding depends on loaded symbols. |
 | Advanced breakpoints | `debugger_breakpoint_add`, `debugger_breakpoint_list`, `debugger_breakpoint_update`, `debugger_breakpoint_remove` | Add file, function, data or address breakpoints with conditions/hit counts; inspect binding and update/remove one exact handle. Availability depends on the debugger engine. |
 | Exception policy | `debugger_exception_policy_get`, `debugger_exception_policy_set` | Discover bounded exception groups/settings without assuming localized names; read or explicitly update one exact exception's break-when-thrown/user-unhandled policy. |
+
+## Native assertion dialogs
+
+1. Get the PID from `get_debug_status.processes` and call `debugger_list_assert_dialogs(processId)`. It reads visible standard English Visual C++ CRT assertion dialogs of a local process that the connected IDE is currently debugging. The result includes dialog text, available buttons, a window handle and a snapshot ID when the contents can be verified. `scanIncomplete` means the scan could not read some controls or reached its limits.
+2. Call `debugger_invoke_assert_button(processId, windowHandle, snapshotId, button)` with the returned handle and ID and an explicit `abort`, `retry` or `ignore`. The tool rereads the dialog before posting a single action. `dialogClosed` confirms that the window is no longer visible. `dispatchedUnverified` means the request was queued and the window stayed visible.
+3. After `retry`, check `get_debug_status` for break mode before reading the stack. `abort` may terminate the program. After an interruption, check debugger state and list the dialogs again before taking another action.
+
+Use this workflow for local live debugging, including F5 and local attachment. Custom dialogs, localized controls, remote debugging, dumps and Ctrl+F5 are outside its scope.
+
+### Background monitoring
+
+VS MCP starts observing automatically when the extension loads. It records assertions in local live debuggees from F5 or local attachment, including executables started outside VS and attached afterward. A process launched with Ctrl+F5 or directly is eligible after the connected debugger attaches. The monitor keeps the last 32 events in memory, and dialogs stay open for manual action by default.
+
+Use `debugger_assert_monitor_status(afterEventId, waitSeconds)` to wait for new events for up to 30 seconds. Use the returned `lastEventId` as the next cursor. Opened, updated and closed events include the PID and dialog contents. Use a reported snapshot with `debugger_invoke_assert_button` to take a manual action.
+
+To enable automatic Ignore, stop the current monitor with `debugger_assert_monitor_stop(monitorId)`, then call `debugger_assert_monitor_start` with the exact `expectedPath` and an `ignoreTextContains` list whose fragments must all appear in the same assertion. Set `autoIgnoreAll: true` to apply the rule to every recognized assertion for that executable. Each automatic action records its result or error. To resume observing all local debuggees after stopping, call `debugger_assert_monitor_start()`. An Ignore already queued to Windows can still take effect after stopping.
 
 ## Usage and limitations
 

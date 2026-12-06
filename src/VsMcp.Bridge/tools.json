@@ -919,6 +919,89 @@
       "outputSchema": null
     },
     {
+      "name": "debugger_assert_monitor_start",
+      "title": "Start background assertion monitoring",
+      "description": "Restart background monitoring after stopping it. Omit expectedPath for observation of all local debuggees, which VS MCP starts automatically when it loads. Supply an exact executable path to restrict monitoring and optionally enable Ignore by text or for all recognized assertions of that executable. Follows later F5 and attach sessions until stopped or VS closes.",
+      "readOnly": false,
+      "destructive": true,
+      "idempotent": false,
+      "openWorld": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "expectedPath": {
+            "description": "Absolute executable path. Omit to observe all local debuggees. Required to enable automatic Ignore.",
+            "type": "string",
+            "default": null
+          },
+          "ignoreTextContains": {
+            "description": "Every supplied fragment must occur in the same dialog for automatic Ignore. Omit for observation only.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": null
+          },
+          "autoIgnoreAll": {
+            "description": "Explicitly Ignore every recognized assertion for this executable. Mutually exclusive with ignoreTextContains.",
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "outputSchema": null
+    },
+    {
+      "name": "debugger_assert_monitor_status",
+      "title": "Read background assertion events",
+      "description": "Read the monitor's state and up to its latest 32 in-memory events. Pass the last event ID to read only newer events. With afterEventId and waitSeconds, wait for a new event or the monitor to stop. The monitor continues independently of this request.",
+      "readOnly": true,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "afterEventId": {
+            "description": "Return only events with an ID greater than this value.",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "default": null
+          },
+          "waitSeconds": {
+            "description": "With afterEventId, wait this many seconds for an event, between 0 and 30.",
+            "type": "integer",
+            "default": 0
+          }
+        }
+      },
+      "outputSchema": null
+    },
+    {
+      "name": "debugger_assert_monitor_stop",
+      "title": "Stop background assertion monitoring",
+      "description": "Stop background monitoring and any pending automatic Ignore for the given monitor ID. An Ignore already queued to Windows can still take effect. Returns retained events. A stale ID cannot stop a newer monitor.",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "monitorId": {
+            "description": "The monitorId returned by the monitor start or status tool.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "monitorId"
+        ]
+      },
+      "outputSchema": null
+    },
+    {
       "name": "debugger_attach",
       "title": "Attach debugger to process",
       "description": "Attach the connected IDE debugger to one local PID after verifying its exact executable path. Requires an idle IDE without a pending launch. engine optionally selects an installed debugger engine name or GUID; omitted uses automatic selection. This can pause the target. Inspect get_debug_status after an interrupted call; never blindly retry. Does not launch or build anything.",
@@ -1688,6 +1771,70 @@
           "instance"
         ]
       }
+    },
+    {
+      "name": "debugger_invoke_assert_button",
+      "title": "Invoke a native assertion button",
+      "description": "Queue exactly one explicit Abort, Retry or Ignore on a previously read Visual C++ assertion dialog in the connected VS's local debuggee. Rechecks the process and exact visible dialog snapshot before posting. Abort may terminate the debuggee. dialogClosed means the window is no longer visible; dispatchedUnverified means the click was queued but closing was not observed. After interruption, inspect get_debug_status and list dialogs before taking another action.",
+      "readOnly": false,
+      "destructive": true,
+      "idempotent": false,
+      "openWorld": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "processId": {
+            "description": "Debuggee PID returned by debugger_list_assert_dialogs.",
+            "type": "integer"
+          },
+          "windowHandle": {
+            "description": "Exact windowHandle returned by debugger_list_assert_dialogs.",
+            "type": "string"
+          },
+          "snapshotId": {
+            "description": "Non-null snapshotId returned for the exact window and contents.",
+            "type": "string"
+          },
+          "button": {
+            "description": "The requested assertion button: abort, retry, or ignore.",
+            "type": "string",
+            "enum": [
+              "abort",
+              "retry",
+              "ignore"
+            ]
+          }
+        },
+        "required": [
+          "processId",
+          "windowHandle",
+          "snapshotId",
+          "button"
+        ]
+      },
+      "outputSchema": null
+    },
+    {
+      "name": "debugger_list_assert_dialogs",
+      "title": "Read native assertion dialogs",
+      "description": "Read visible standard English Visual C++ CRT assertion dialogs for one local process currently debugged by the connected VS. Returns instance, process ID, executable path, window handles, text, available buttons and snapshot IDs. scanIncomplete means some dialog text could not be read. Use get_debug_status to find the PID. Custom dialogs, remote debugging, dump sessions and Ctrl+F5 are outside this tool's scope.",
+      "readOnly": true,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "processId": {
+            "description": "Local debuggee PID from get_debug_status.processes.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "processId"
+        ]
+      },
+      "outputSchema": null
     },
     {
       "name": "debugger_list_breakpoints",

@@ -72,6 +72,7 @@ namespace VsMcp
                         Pid = process.Id, ProcessStartTimeUtcTicks = process.StartTime.ToUniversalTime().Ticks,
                         Port = port, InstanceId = instanceId,
                     });
+                tools.StartDefaultAssertionMonitor();
             }
             catch (Exception ex)
             {

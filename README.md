@@ -53,14 +53,14 @@ Direct HTTP clients can still use `http://127.0.0.1:18770/mcp`. Without `VS_MCP_
 
 ## Tools
 
-There are **85 IDE tools**, plus **2 bridge instance-management tools**. Start with a workflow category; each reference page lists the complete tool names, behavior and limitations.
+There are **90 IDE tools**, plus **2 bridge instance-management tools**. Start with a workflow category; each reference page lists the complete tool names, behavior and limitations.
 
 | Workflow | Capabilities |
 | --- | --- |
 | [Connection and IDE control](docs/tools/connection.md) | Choose a VS instance, control its window, or run advanced C# automation. |
 | [Projects and builds](docs/tools/projects-build.md) | Manage solutions, configurations, build settings, C++ properties, outputs and project files. |
 | [Editing and navigation](docs/tools/editor-navigation.md) | Read unsaved buffers, apply verified edits and query semantic locations. |
-| [Debugger workflows](docs/tools/debugging.md) | Launch/attach, select processes and frames, inspect variables, set breakpoints and exception policies. |
+| [Debugger workflows](docs/tools/debugging.md) | Launch or attach, select processes and frames, inspect variables, set breakpoints and exception policies, and act on native assertion dialogs. |
 | [Diagnostics, dumps and symbols](docs/tools/diagnostics.md) | Read Error List/Output, inspect dumps/PDBs and read native memory, instructions and registers. |
 | [Testing](docs/tools/testing.md) | Discover and run already-built tests, collect results and cancel owned runs. |
 

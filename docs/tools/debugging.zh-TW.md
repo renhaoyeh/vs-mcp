@@ -4,7 +4,7 @@
 
 啟動／附加、選取程序與框架、查詢變數、設定斷點與例外原則。
 
-本頁列出 **31 個工具**。
+本頁列出 **36 個工具**。
 
 ## 啟停與程序
 
@@ -30,6 +30,22 @@
 | 斷點 | `debugger_add_breakpoint`、`debugger_list_breakpoints`、`breakpoint_enable`、`debugger_remove_breakpoint` | 新增檔案／行號斷點，可指定條件；列出、啟停及移除斷點。是否繫結仍取決於已載入的符號。 |
 | 進階斷點 | `debugger_breakpoint_add`、`debugger_breakpoint_list`、`debugger_breakpoint_update`、`debugger_breakpoint_remove` | 新增檔案、函式、資料或位址斷點及條件／命中次數；查詢綁定狀態，並以精確 handle 更新／移除單一斷點。支援程度依偵錯引擎而異。 |
 | 例外中斷原則 | `debugger_exception_policy_get`、`debugger_exception_policy_set` | 先查詢有上限的例外群組／設定，避免猜測本地化名稱；讀取或明確修改單一例外的擲回／使用者未處理時中斷原則。 |
+
+## 原生 Assert 視窗
+
+1. 從 `get_debug_status.processes` 取得 PID，再呼叫 `debugger_list_assert_dialogs(processId)`。工具會讀取目前連線的 IDE 正在偵錯的本機程序中，可見的標準英文 Visual C++ CRT Assert 視窗。結果包含文字、可用按鈕、視窗控制代碼，以及內容可完整核對時的快照 ID。`scanIncomplete` 表示有控制項無法讀取，或掃描到達上限。
+2. 將回傳的值傳給 `debugger_invoke_assert_button(processId, windowHandle, snapshotId, button)`，並指定 `abort`、`retry` 或 `ignore`。工具會重新讀取並核對視窗，再送出一次按鈕操作。`dialogClosed` 表示視窗已不可見。`dispatchedUnverified` 表示已送出操作，視窗仍可見。
+3. 按 `retry` 後，用 `get_debug_status` 確認進入中斷模式，再讀取呼叫堆疊。`abort` 可能終止程式。若呼叫中斷，先查偵錯狀態並重新列出視窗，再決定下一步。
+
+適用於 F5 或附加到本機程序的即時偵錯。自訂視窗、當地語系控制項、遠端偵錯、傾印檔及 Ctrl+F5 超出此工具的適用範圍。
+
+### 背景監聽
+
+VS MCP 載入後會自動監聽本機偵錯中的程序，包含 F5 啟動及附加的程序。用 Ctrl+F5 或直接啟動的程式，等這個 Visual Studio 附加偵錯器後才納入監聽。監聽會在記憶體保留最新 32 筆事件。預設只記錄，彈窗留給你處理。
+
+用 `debugger_assert_monitor_status(afterEventId, waitSeconds)` 等新事件，最多等 30 秒。下次查詢時帶入回傳的 `lastEventId`。視窗開啟、更新和關閉事件都會回報 PID 與視窗內容。需要由 MCP 代按時，可把事件中的快照傳給 `debugger_invoke_assert_button`。
+
+要開啟自動 Ignore，先呼叫 `debugger_assert_monitor_stop(monitorId)`，再用 `debugger_assert_monitor_start` 傳入完整的 `expectedPath` 和 `ignoreTextContains`。同一個 Assert 必須包含所有指定片段。要對該執行檔的所有已辨識 Assert 自動 Ignore，明確設定 `autoIgnoreAll: true`。每次自動操作會記錄結果或錯誤。停止後可用 `debugger_assert_monitor_start()` 恢復監聽所有本機偵錯程序。已送進 Windows 佇列的按鈕操作仍可能生效。
 
 ## 使用方式與限制
 

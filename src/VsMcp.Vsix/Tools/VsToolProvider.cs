@@ -30,22 +30,27 @@ namespace VsMcp.Tools
     {
         private readonly TestRunService tests;
         private readonly VsContext context;
+        private readonly AssertionDialogTools assertions;
         public VsToolProvider(DTE2 dte, JoinableTaskFactory joinableTaskFactory)
         {
             context = new VsContext(dte, joinableTaskFactory);
             // Runner resolution is deferred to execution and is rooted in this host installation.
             var executor = new VstestExecutor(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "CommonExtensions", "Microsoft", "TestWindow", "vstest.console.exe"));
             tests = new TestRunService(executor);
+            assertions = new AssertionDialogTools(context);
             context.TestsRunning = () => tests.IsRunning;
             Tools = ToolJson.CreateTools(new SolutionTools(context), new BuildTools(context), new DebugTools(context), new CodeTools(context),
                 new DocumentTools(context, new DocumentService(dte)), new SolutionManagementTools(context), new DiagnosticsTools(context), new DebuggerTools(context), new DebugDiagnosticsTools(context),
-                new ProjectWorkflowTools(context), new DebuggerWorkflowTools(context), new NativeInspectionTools(context),
+                new ProjectWorkflowTools(context), new DebuggerWorkflowTools(context), new NativeInspectionTools(context), assertions,
                 new NavigationTools(context, new NavigationService(new RoslynNavigationService(RoslynNavigationService.GetWorkspace), new NativeNavigationService())), new TestTools(context, tests, new TestDiscoveryService(executor)), new ProjectItemsTools(context));
         }
 
         public IReadOnlyList<McpServerTool> Tools { get; }
+        public void StartDefaultAssertionMonitor() => assertions.StartDefaultMonitor();
+
         public void Dispose()
         {
+            assertions.Dispose();
             tests.Dispose();
             if (context.DebugEvents != null)
                 context.JoinableTaskFactory.Run(async () => { await context.JoinableTaskFactory.SwitchToMainThreadAsync(); context.DebugEvents.Dispose(); });

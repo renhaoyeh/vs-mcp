@@ -53,14 +53,14 @@ Setup 將完整 Bridge 放入 `versions/` 下的獨立目錄，逐檔驗證 SHA-
 
 ## 功能與工具一覽
 
-目前有 **85 個 IDE 工具**，橋接程式另提供 **2 個執行個體管理工具**。首頁依工作分類；完整工具名稱、行為與限制放在各分類文件。
+目前有 **90 個 IDE 工具**，橋接程式另提供 **2 個執行個體管理工具**。首頁依工作分類；完整工具名稱、行為與限制放在各分類文件。
 
 | 工作分類 | 能力摘要 |
 | --- | --- |
 | [連線與 IDE 控制](docs/tools/connection.zh-TW.md) | 選擇 VS 執行個體、控制視窗，或執行進階 C# 自動化。 |
 | [專案與建置](docs/tools/projects-build.zh-TW.md) | 管理方案、組態、建置設定、C++ 屬性、輸出與專案檔案。 |
 | [編輯與導覽](docs/tools/editor-navigation.zh-TW.md) | 讀取未儲存 buffer、核對後修改內容，並查詢語意位置。 |
-| [偵錯流程](docs/tools/debugging.zh-TW.md) | 啟動／附加、選取程序與框架、查詢變數、設定斷點與例外原則。 |
+| [偵錯流程](docs/tools/debugging.zh-TW.md) | 啟動／附加、選取程序與框架、查詢變數、設定斷點與例外原則，以及讀取和操作原生 Assert 視窗。 |
 | [診斷、dump 與符號](docs/tools/diagnostics.zh-TW.md) | 讀取 Error List／Output、調查 dump／PDB，以及查詢原生記憶體、指令與暫存器。 |
 | [測試](docs/tools/testing.zh-TW.md) | 探索與執行已建置測試、收集結果，並取消自有測試工作。 |
 
