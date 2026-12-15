@@ -66,7 +66,7 @@ There are **90 IDE tools** and **3 bridge instance-management tools**. Start wit
 | [Connection and IDE control](docs/tools/connection.md) | Choose a VS instance, control its window, or run advanced C# automation. |
 | [Projects and builds](docs/tools/projects-build.md) | Manage solutions, configurations, build settings, C++ properties, outputs and project files. |
 | [Editing and navigation](docs/tools/editor-navigation.md) | Read unsaved buffers, apply verified edits and query semantic locations. |
-| [Debugger workflows](docs/tools/debugging.md) | Launch or attach, select processes and frames, inspect variables, set breakpoints and exception policies, and act on native assertion dialogs. |
+| [Debugger workflows](docs/tools/debugging.md) | Launch or attach, inspect paused state, automatically Ignore recognized CRT Asserts, and query the summary after debugging. |
 | [Diagnostics, dumps and symbols](docs/tools/diagnostics.md) | Read Error List/Output, inspect dumps/PDBs and read native memory, instructions and registers. |
 | [Testing](docs/tools/testing.md) | Discover and run already-built tests, collect results and cancel owned runs. |
 

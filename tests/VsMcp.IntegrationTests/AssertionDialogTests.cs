@@ -42,6 +42,23 @@ public sealed class AssertionDialogTests(NativeSession session)
             monitorId = monitor.GetProperty("monitorId").GetString();
             Assert.True(monitor.GetProperty("running").GetBoolean());
             Assert.Equal("allLocalDebuggees", monitor.GetProperty("scope").GetString());
+            Assert.Equal("all", monitor.GetProperty("autoIgnore").GetString());
+            await client.Call<JsonElement>("start_debugging");
+            var summary = await WaitForMonitorEvent("debugSessionEnded", null);
+            Assert.Equal(3, summary.GetProperty("assertionCount").GetInt32());
+            Assert.Equal(3, summary.GetProperty("ignoreClosedCount").GetInt32());
+            Assert.Equal(0, summary.GetProperty("ignoreUnverifiedCount").GetInt32());
+            Assert.Equal(0, summary.GetProperty("ignoreErrorCount").GetInt32());
+            var samples = summary.GetProperty("sampledAssertions").EnumerateArray().ToArray();
+            Assert.Equal(3, samples.Length);
+            Assert.All(samples, sample => Assert.Equal(executable, sample.GetProperty("executablePath").GetString(), ignoreCase: true));
+            var afterSummary = await client.Call<JsonElement>("debugger_assert_monitor_status",
+                new { afterEventId = summary.GetProperty("id").GetInt64(), waitSeconds = 1 });
+            Assert.Empty(afterSummary.GetProperty("events").EnumerateArray());
+
+            await client.Call<JsonElement>("debugger_assert_monitor_stop", new { monitorId });
+            monitor = await client.Call<JsonElement>("debugger_assert_monitor_start", new { autoIgnoreAll = false });
+            monitorId = monitor.GetProperty("monitorId").GetString();
             Assert.Equal("off", monitor.GetProperty("autoIgnore").GetString());
             await client.Call<JsonElement>("start_debugging");
             var running = await WaitForMode("dbgRunMode");
@@ -83,10 +100,11 @@ public sealed class AssertionDialogTests(NativeSession session)
             monitorId = null;
             await Invoke(await WaitForDialog("retry assertion", nextPid), nextPid, "abort");
             await WaitForMode("dbgDesignMode");
-            Assert.Contains("INVALID_ARGUMENT", await client.Fail("debugger_assert_monitor_start", new { autoIgnoreAll = true }));
-            var resumed = await client.Call<JsonElement>("debugger_assert_monitor_start");
+            Assert.Contains("INVALID_ARGUMENT", await client.Fail("debugger_assert_monitor_start", new { ignoreTextContains = new[] { "assertion" } }));
+            var resumed = await client.Call<JsonElement>("debugger_assert_monitor_start", new { autoIgnoreAll = false });
             monitorId = resumed.GetProperty("monitorId").GetString();
             Assert.Equal("allLocalDebuggees", resumed.GetProperty("scope").GetString());
+            Assert.Equal("off", resumed.GetProperty("autoIgnore").GetString());
 
             var launch = await client.Call<JsonElement>("start_without_debugging", new { waitSeconds = 30 });
             Assert.Equal("started", launch.GetProperty("status").GetString());
@@ -107,6 +125,9 @@ public sealed class AssertionDialogTests(NativeSession session)
                 Assert.Equal(externalPid, attached.GetProperty("processId").GetInt32());
                 await Invoke(await WaitForDialog("retry assertion", externalPid), externalPid, "abort");
                 await WaitForMode("dbgDesignMode");
+                var attachSummary = await WaitForMonitorEvent("debugSessionEnded", null);
+                Assert.Equal(1, attachSummary.GetProperty("assertionCount").GetInt32());
+                Assert.Equal(1, attachSummary.GetProperty("noAutoIgnoreCount").GetInt32());
             }
             finally
             {

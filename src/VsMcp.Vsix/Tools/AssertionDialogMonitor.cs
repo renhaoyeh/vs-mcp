@@ -41,20 +41,20 @@ namespace VsMcp.Tools
         }
 
         [McpServerTool(Name = "debugger_assert_monitor_start", Title = "Start background assertion monitoring", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = true)]
-        [Description("Restart background monitoring after stopping it. Omit expectedPath for observation of all local debuggees, which VS MCP starts automatically when it loads. Supply an exact executable path to restrict monitoring and optionally enable Ignore by text or for all recognized assertions of that executable. Follows later F5 and attach sessions until stopped or VS closes.")]
+        [Description("Restart background monitoring after stopping it. With no arguments, automatically Ignore all recognized assertions in local debuggees, as on VS MCP startup. Supply an exact executable path to restrict monitoring. Set autoIgnoreAll to false for observation only unless a text rule is supplied. Follows later F5 and attach sessions until stopped or VS closes.")]
         public async Task<CallToolResult> MonitorStartAsync(
-            [Description("Absolute executable path. Omit to observe all local debuggees. Required to enable automatic Ignore.")] string expectedPath = null,
-            [Description("Every supplied fragment must occur in the same dialog for automatic Ignore. Omit for observation only.")] string[] ignoreTextContains = null,
-            [Description("Explicitly Ignore every recognized assertion for this executable. Mutually exclusive with ignoreTextContains.")] bool autoIgnoreAll = false,
+            [Description("Absolute executable path. Omit to monitor all local debuggees. Required for a text rule.")] string expectedPath = null,
+            [Description("With an exact executable path, automatically Ignore only when every supplied fragment occurs in the same dialog.")] string[] ignoreTextContains = null,
+            [Description("Ignore every recognized assertion in scope. Defaults to true with no executable path, false with an exact path. Set false for observation only; true is mutually exclusive with ignoreTextContains.")] bool? autoIgnoreAll = null,
             CancellationToken cancellationToken = default)
         {
             if (expectedPath != null && (!Uri.TryCreate(expectedPath, UriKind.Absolute, out var uri) || !uri.IsFile || !Path.IsPathRooted(expectedPath)))
                 throw new McpToolException(ToolErrorCode.InvalidArgument, "Supply an absolute executable path.");
             var fragments = ignoreTextContains ?? Array.Empty<string>();
-            if (fragments.Any(string.IsNullOrWhiteSpace) || (autoIgnoreAll && fragments.Length != 0))
+            if (fragments.Any(string.IsNullOrWhiteSpace) || (autoIgnoreAll == true && fragments.Length != 0))
                 throw new McpToolException(ToolErrorCode.InvalidArgument, "Use non-empty text fragments or autoIgnoreAll.");
-            if (expectedPath == null && (autoIgnoreAll || fragments.Length != 0))
-                throw new McpToolException(ToolErrorCode.InvalidArgument, "Automatic Ignore requires an exact executable path.");
+            if (expectedPath == null && fragments.Length != 0)
+                throw new McpToolException(ToolErrorCode.InvalidArgument, "A text rule requires an exact executable path.");
 
             await _vs.JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
             var instance = _vs.Instance();
@@ -64,7 +64,7 @@ namespace VsMcp.Tools
                 if (_disposed) throw Error("The Visual Studio tool provider is closing.", instance);
                 if (_monitor != null && !_monitor.Worker.IsCompleted)
                     throw Error("An assertion monitor is already active. Stop it before changing its target or rule.", instance);
-                var monitor = StartMonitor(path, fragments, autoIgnoreAll);
+                var monitor = StartMonitor(path, fragments, autoIgnoreAll ?? (path == null));
                 return ToolJson.Result(MonitorStatus(instance, monitor, null));
             }
         }
@@ -73,7 +73,7 @@ namespace VsMcp.Tools
         {
             ThreadHelper.ThrowIfNotOnUIThread();
             lock (_monitorGate)
-                StartMonitor(null, Array.Empty<string>(), false);
+                StartMonitor(null, Array.Empty<string>(), true);
         }
 
         // Call under _monitorGate, after any previous worker has completed.
@@ -86,7 +86,7 @@ namespace VsMcp.Tools
         }
 
         [McpServerTool(Name = "debugger_assert_monitor_status", Title = "Read background assertion events", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-        [Description("Read the monitor's state and up to its latest 32 in-memory events. Pass the last event ID to read only newer events. With afterEventId and waitSeconds, wait for a new event or the monitor to stop. The monitor continues independently of this request.")]
+        [Description("Read the monitor's state and up to its latest 32 in-memory events. A debugSessionEnded event summarizes observed assertions and Ignore outcomes when Visual Studio returns to design mode. Pass the last event ID to read only newer events. With afterEventId and waitSeconds, wait for a new event or the monitor to stop. The monitor continues independently of this request.")]
         public async Task<CallToolResult> MonitorStatusAsync(
             [Description("Return only events with an ID greater than this value.")] long? afterEventId = null,
             [Description("With afterEventId, wait this many seconds for an event, between 0 and 30.")] int waitSeconds = 0,
@@ -145,14 +145,16 @@ namespace VsMcp.Tools
             var token = monitor.Stop.Token;
             var previous = new Dictionary<string, JObject>();
             var attempted = new HashSet<string>();
+            var summary = new AssertionSessionSummary();
+            int? generation = null;
             try
             {
                 while (!token.IsCancellationRequested)
                 {
-                    List<(int Pid, string Path, JObject Instance)> targets;
+                    (int Generation, bool IsDesignMode, List<(int Pid, string Path, JObject Instance)> Targets) scan;
                     try
                     {
-                        targets = await GetMonitoredDebuggeesAsync(monitor.Path, token).ConfigureAwait(false);
+                        scan = await GetMonitoredDebuggeesAsync(monitor.Path, token).ConfigureAwait(false);
                         lock (_monitorGate) monitor.Error = null;
                     }
                     catch (COMException error)
@@ -163,9 +165,22 @@ namespace VsMcp.Tools
                         continue;
                     }
                     await TaskScheduler.Default;
+                    token.ThrowIfCancellationRequested();
+                    if (scan.IsDesignMode || (generation.HasValue && generation.Value != scan.Generation))
+                    {
+                        foreach (var observation in previous.Values) Publish(monitor, "closed", observation);
+                        previous.Clear();
+                        attempted.Clear();
+                        if (summary.AssertionCount > 0)
+                        {
+                            Publish(monitor, "debugSessionEnded", summary.Describe());
+                            summary = new AssertionSessionSummary();
+                        }
+                    }
+                    generation = scan.Generation;
                     var visible = new Dictionary<string, JObject>();
                     var incomplete = new HashSet<int>();
-                    foreach (var target in targets)
+                    foreach (var target in scan.Targets)
                     {
                         var pid = target.Pid;
                         JObject[] dialogs;
@@ -193,23 +208,44 @@ namespace VsMcp.Tools
                             var key = $"{pid}:{started}:{handle}";
                             var observation = new JObject { ["processId"] = pid, ["executablePath"] = target.Path, ["dialog"] = dialog };
                             visible[key] = observation;
-                            if (!previous.TryGetValue(key, out var prior) || !JToken.DeepEquals(prior, observation))
-                                Publish(monitor, prior == null ? "opened" : "updated", observation);
-
                             var snapshotId = (string)dialog["snapshotId"];
+                            if (previous.TryGetValue(key, out var prior) && snapshotId != null &&
+                                (string)prior["dialog"]["snapshotId"] is string priorSnapshot && priorSnapshot != snapshotId)
+                            {
+                                // A replacement can reuse the same HWND between scans.
+                                Publish(monitor, "closed", prior);
+                                attempted.Remove(key);
+                                prior = null;
+                            }
+                            if (prior == null)
+                            {
+                                summary.Opened(observation);
+                                Publish(monitor, "opened", observation);
+                            }
+                            else if (!JToken.DeepEquals(prior, observation))
+                                Publish(monitor, "updated", observation);
+
                             if (snapshotId == null || !dialog["buttons"].Values<string>().Contains("ignore") ||
                                 !MatchesIgnoreRule(monitor, dialog["text"].Values<string>()) || !attempted.Add(key)) continue;
                             var action = new JObject { ["processId"] = pid, ["windowHandle"] = handle, ["button"] = "ignore" };
                             try
                             {
-                                var result = await InvokeButtonAsync(pid, handle, snapshotId, AssertionButton.Ignore, token).ConfigureAwait(false);
+                                var result = await InvokeButtonAsync(pid, handle, snapshotId, AssertionButton.Ignore, token, scan.Generation).ConfigureAwait(false);
                                 action["status"] = (string)result["status"];
                             }
                             catch (Exception error) when (error is McpToolException || error is COMException)
                             {
                                 action["error"] = error.Message;
                             }
+                            summary.RecordIgnore(action);
                             Publish(monitor, "autoIgnore", action);
+                            if ((string)action["status"] == "dialogClosed")
+                            {
+                                // A close confirmed by the action need not be seen in the next window enumeration.
+                                visible.Remove(key);
+                                previous.Remove(key);
+                                Publish(monitor, "closed", observation);
+                            }
                         }
                     }
                     foreach (var item in previous.Where(item => !visible.ContainsKey(item.Key)))
@@ -238,12 +274,16 @@ namespace VsMcp.Tools
             }
         }
 
-        private async Task<List<(int Pid, string Path, JObject Instance)>> GetMonitoredDebuggeesAsync(string path, CancellationToken token)
+        private async Task<(int Generation, bool IsDesignMode, List<(int Pid, string Path, JObject Instance)> Targets)>
+            GetMonitoredDebuggeesAsync(string path, CancellationToken token)
         {
             await _vs.JoinableTaskFactory.SwitchToMainThreadAsync(token);
             var candidates = new List<(int Pid, string Path, JObject Instance)>();
             var debugger = _vs.Dte.Debugger;
-            if (debugger.CurrentMode == EnvDTE.dbgDebugMode.dbgDesignMode || _vs.Debug().IsDumpSession) return candidates;
+            var runner = _vs.Debug();
+            var generation = runner.SessionGeneration;
+            var isDesignMode = debugger.CurrentMode == EnvDTE.dbgDebugMode.dbgDesignMode;
+            if (isDesignMode || runner.IsDumpSession) return (generation, isDesignMode, candidates);
             var instance = _vs.Instance();
             foreach (EnvDTE.Process process in debugger.DebuggedProcesses)
             {
@@ -256,12 +296,46 @@ namespace VsMcp.Tools
                 }
                 catch (McpToolException) { /* a remote, detached or ambiguous process is not eligible */ }
             }
-            return candidates;
+            return (generation, false, candidates);
         }
 
         private static bool MatchesIgnoreRule(AssertionMonitor monitor, IEnumerable<string> text) =>
             monitor.IgnoreAll || (monitor.IgnoreText.Length != 0 &&
                 monitor.IgnoreText.All(fragment => text.Any(line => line.IndexOf(fragment, StringComparison.Ordinal) >= 0)));
+
+        private sealed class AssertionSessionSummary
+        {
+            private const int SampleLimit = 8;
+            private readonly JArray _samples = new JArray();
+            private int _ignoreClosed;
+            private int _ignoreUnverified;
+            private int _ignoreErrors;
+            public int AssertionCount { get; private set; }
+
+            public void Opened(JObject observation)
+            {
+                AssertionCount++;
+                if (_samples.Count < SampleLimit) _samples.Add(observation.DeepClone());
+            }
+
+            public void RecordIgnore(JObject action)
+            {
+                if ((string)action["status"] == "dialogClosed") _ignoreClosed++;
+                else if (action["error"] != null) _ignoreErrors++;
+                else _ignoreUnverified++;
+            }
+
+            public JObject Describe() => new JObject
+            {
+                ["assertionCount"] = AssertionCount,
+                ["ignoreClosedCount"] = _ignoreClosed,
+                ["ignoreUnverifiedCount"] = _ignoreUnverified,
+                ["ignoreErrorCount"] = _ignoreErrors,
+                ["noAutoIgnoreCount"] = AssertionCount - _ignoreClosed - _ignoreUnverified - _ignoreErrors,
+                ["sampledAssertions"] = _samples.DeepClone(),
+                ["omittedSampleCount"] = AssertionCount - _samples.Count,
+            };
+        }
 
         private void Publish(AssertionMonitor monitor, string kind, JObject observation)
         {

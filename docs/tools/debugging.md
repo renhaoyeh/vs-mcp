@@ -41,11 +41,11 @@ Use this workflow for local live debugging, including F5 and local attachment. C
 
 ### Background monitoring
 
-VS MCP starts observing automatically when the extension loads. It records assertions in local live debuggees from F5 or local attachment, including executables started outside VS and attached afterward. A process launched with Ctrl+F5 or directly is eligible after the connected debugger attaches. The monitor keeps the last 32 events in memory, and dialogs stay open for manual action by default.
+When the extension loads, VS MCP monitors local live debuggees and automatically presses Ignore on recognized Visual C++ CRT Assert dialogs whose contents and Ignore button it can verify. This includes F5 and local attachment, including a later attach to an executable started outside debugging. When Visual Studio returns to design mode, it records one summary for a session in which it observed assertions. The summary counts all observed dialogs and Ignore outcomes and retains up to eight samples. The latest 32 events are kept in memory.
 
-Use `debugger_assert_monitor_status(afterEventId, waitSeconds)` to wait for new events for up to 30 seconds. Use the returned `lastEventId` as the next cursor. Opened, updated and closed events include the PID and dialog contents. Use a reported snapshot with `debugger_invoke_assert_button` to take a manual action.
+Use `debugger_assert_monitor_status(afterEventId, waitSeconds)` to wait for new events for up to 30 seconds. Use the returned `lastEventId` as the next cursor. Opened, updated and closed events include the PID and dialog contents. The `debugSessionEnded` event contains the summary counts and samples.
 
-To enable automatic Ignore, stop the current monitor with `debugger_assert_monitor_stop(monitorId)`, then call `debugger_assert_monitor_start` with the exact `expectedPath` and an `ignoreTextContains` list whose fragments must all appear in the same assertion. Set `autoIgnoreAll: true` to apply the rule to every recognized assertion for that executable. Each automatic action records its result or error. To resume observing all local debuggees after stopping, call `debugger_assert_monitor_start()`. An Ignore already queued to Windows can still take effect after stopping.
+To change the rule, stop the current monitor with `debugger_assert_monitor_stop(monitorId)` and call `debugger_assert_monitor_start`. Set `autoIgnoreAll: false` to observe without clicking. Supply an exact `expectedPath` to limit monitoring to one executable and optionally pass `ignoreTextContains` or set `autoIgnoreAll: true`. Call `debugger_assert_monitor_start()` to restore the startup default. A monitor restart starts a new set of recorded events. An Ignore already queued to Windows can still take effect after stopping.
 
 ## Usage and limitations
 

@@ -921,7 +921,7 @@
     {
       "name": "debugger_assert_monitor_start",
       "title": "Start background assertion monitoring",
-      "description": "Restart background monitoring after stopping it. Omit expectedPath for observation of all local debuggees, which VS MCP starts automatically when it loads. Supply an exact executable path to restrict monitoring and optionally enable Ignore by text or for all recognized assertions of that executable. Follows later F5 and attach sessions until stopped or VS closes.",
+      "description": "Restart background monitoring after stopping it. With no arguments, automatically Ignore all recognized assertions in local debuggees, as on VS MCP startup. Supply an exact executable path to restrict monitoring. Set autoIgnoreAll to false for observation only unless a text rule is supplied. Follows later F5 and attach sessions until stopped or VS closes.",
       "readOnly": false,
       "destructive": true,
       "idempotent": false,
@@ -930,12 +930,12 @@
         "type": "object",
         "properties": {
           "expectedPath": {
-            "description": "Absolute executable path. Omit to observe all local debuggees. Required to enable automatic Ignore.",
+            "description": "Absolute executable path. Omit to monitor all local debuggees. Required for a text rule.",
             "type": "string",
             "default": null
           },
           "ignoreTextContains": {
-            "description": "Every supplied fragment must occur in the same dialog for automatic Ignore. Omit for observation only.",
+            "description": "With an exact executable path, automatically Ignore only when every supplied fragment occurs in the same dialog.",
             "type": "array",
             "items": {
               "type": "string"
@@ -943,9 +943,12 @@
             "default": null
           },
           "autoIgnoreAll": {
-            "description": "Explicitly Ignore every recognized assertion for this executable. Mutually exclusive with ignoreTextContains.",
-            "type": "boolean",
-            "default": false
+            "description": "Ignore every recognized assertion in scope. Defaults to true with no executable path, false with an exact path. Set false for observation only; true is mutually exclusive with ignoreTextContains.",
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "default": null
           }
         }
       },
@@ -954,7 +957,7 @@
     {
       "name": "debugger_assert_monitor_status",
       "title": "Read background assertion events",
-      "description": "Read the monitor's state and up to its latest 32 in-memory events. Pass the last event ID to read only newer events. With afterEventId and waitSeconds, wait for a new event or the monitor to stop. The monitor continues independently of this request.",
+      "description": "Read the monitor's state and up to its latest 32 in-memory events. A debugSessionEnded event summarizes observed assertions and Ignore outcomes when Visual Studio returns to design mode. Pass the last event ID to read only newer events. With afterEventId and waitSeconds, wait for a new event or the monitor to stop. The monitor continues independently of this request.",
       "readOnly": true,
       "destructive": false,
       "idempotent": true,

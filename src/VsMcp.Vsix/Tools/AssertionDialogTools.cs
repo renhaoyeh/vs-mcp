@@ -63,7 +63,7 @@ namespace VsMcp.Tools
             => ToolJson.Result(await InvokeButtonAsync(processId, windowHandle, snapshotId, button, cancellationToken));
 
         private async Task<JObject> InvokeButtonAsync(int processId, string windowHandle, string snapshotId,
-            AssertionButton button, CancellationToken cancellationToken)
+            AssertionButton button, CancellationToken cancellationToken, int? expectedSessionGeneration = null)
         {
             if (!AssertionDialogs.TryParseHandle(windowHandle, out var window) ||
                 string.IsNullOrEmpty(snapshotId) || !Enum.IsDefined(typeof(AssertionButton), button))
@@ -87,6 +87,8 @@ namespace VsMcp.Tools
                     ReadMatchingSnapshot(window, processId, started, snapshotId, button, 500, instance);
 
                     await _vs.JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
+                    if (expectedSessionGeneration.HasValue && _vs.Debug().SessionGeneration != expectedSessionGeneration.Value)
+                        throw Error("The debug session ended before the automatic Ignore could be sent.", instance);
                     if (!VsContext.Same(debugPath, RequireLocalDebuggee(processId, instance)))
                         throw Error("The selected debuggee changed.", instance);
                     // Recheck the text and queue on the UI thread without yielding to a detach.
@@ -106,6 +108,7 @@ namespace VsMcp.Tools
                             _dispatched.Add(snapshotId, (processId, snapshot));
                         }
                         var status = await AssertionDialogs.WaitForCloseAsync(snapshot, processId).ConfigureAwait(false);
+                        if (status == "dialogClosed") _dispatched.Remove(snapshotId);
                         return new JObject
                         {
                             ["instance"] = instance, ["processId"] = processId, ["executablePath"] = debugPath,

@@ -35,7 +35,7 @@ public sealed class BridgeTests
                 ["DOTNET_HOST_TRACE"] = "1",
             },
             StandardErrorLines = hostTrace.Enqueue,
-        }));
+        }), new McpClientOptions { ProtocolVersion = "2025-11-25" });
         var tools = await client.ListToolsAsync();
         Assert.Contains(hostTrace, line => line.Contains(Path.Combine(Path.GetDirectoryName(executable)!, "coreclr.dll"), StringComparison.OrdinalIgnoreCase));
         Assert.Equal(93, tools.Count);

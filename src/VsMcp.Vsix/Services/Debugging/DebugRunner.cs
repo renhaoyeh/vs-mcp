@@ -29,6 +29,14 @@ namespace VsMcp.Services.Debugging
         private int _sessionGeneration;
         private JObject _dumpRequest;
         public DebugBreakContext BreakContext { get; } = new DebugBreakContext();
+        internal int SessionGeneration
+        {
+            get
+            {
+                ThreadHelper.ThrowIfNotOnUIThread();
+                return _sessionGeneration;
+            }
+        }
         public bool IsDumpSession => _last?.IsDump == true && _last.Phase != DebugPhase.Ended && _last.Phase != DebugPhase.Failed;
 
         private static readonly JsonSerializer ModeSerializer = JsonSerializer.Create(new JsonSerializerSettings

@@ -66,7 +66,7 @@ VS MCP 第一次在支援此設定的 Visual Studio 設定檔中載入時（VS 1
 | [連線與 IDE 控制](docs/tools/connection.zh-TW.md) | 選擇 VS 執行個體、控制視窗，或執行進階 C# 自動化。 |
 | [專案與建置](docs/tools/projects-build.zh-TW.md) | 管理方案、組態、建置設定、C++ 屬性、輸出與專案檔案。 |
 | [編輯與導覽](docs/tools/editor-navigation.zh-TW.md) | 讀取未儲存 buffer、核對後修改內容，並查詢語意位置。 |
-| [偵錯流程](docs/tools/debugging.zh-TW.md) | 啟動／附加、選取程序與框架、查詢變數、設定斷點與例外原則，以及讀取和操作原生 Assert 視窗。 |
+| [偵錯流程](docs/tools/debugging.zh-TW.md) | 啟動／附加、檢查暫停狀態、自動 Ignore 可辨識的 CRT Assert，以及查詢偵錯結束後的摘要。 |
 | [診斷、dump 與符號](docs/tools/diagnostics.zh-TW.md) | 讀取 Error List／Output、調查 dump／PDB，以及查詢原生記憶體、指令與暫存器。 |
 | [測試](docs/tools/testing.zh-TW.md) | 探索與執行已建置測試、收集結果，並取消自有測試工作。 |
 

@@ -41,11 +41,11 @@
 
 ### 背景監聽
 
-VS MCP 載入後會自動監聽本機偵錯中的程序，包含 F5 啟動及附加的程序。用 Ctrl+F5 或直接啟動的程式，等這個 Visual Studio 附加偵錯器後才納入監聽。監聽會在記憶體保留最新 32 筆事件。預設只記錄，彈窗留給你處理。
+VS MCP 載入後會監聽本機偵錯程序，並對可核對內容與按鈕的 Visual C++ CRT Assert 自動按 Ignore。適用於 F5 與本機附加偵錯，包含之後才附加的外部程序。Visual Studio 回到設計模式時，有觀察到 Assert 的偵錯工作階段會產生一則摘要。摘要統計 Assert 數量及 Ignore 結果，並保留至多八筆視窗樣本。最新 32 筆事件保留在記憶體。
 
-用 `debugger_assert_monitor_status(afterEventId, waitSeconds)` 等新事件，最多等 30 秒。下次查詢時帶入回傳的 `lastEventId`。視窗開啟、更新和關閉事件都會回報 PID 與視窗內容。需要由 MCP 代按時，可把事件中的快照傳給 `debugger_invoke_assert_button`。
+用 `debugger_assert_monitor_status(afterEventId, waitSeconds)` 等新事件，最多等 30 秒。下次查詢時帶入回傳的 `lastEventId`。視窗開啟、更新和關閉事件會回報 PID 與視窗內容。讀取 `debugSessionEnded` 事件可查摘要與樣本。
 
-要開啟自動 Ignore，先呼叫 `debugger_assert_monitor_stop(monitorId)`，再用 `debugger_assert_monitor_start` 傳入完整的 `expectedPath` 和 `ignoreTextContains`。同一個 Assert 必須包含所有指定片段。要對該執行檔的所有已辨識 Assert 自動 Ignore，明確設定 `autoIgnoreAll: true`。每次自動操作會記錄結果或錯誤。停止後可用 `debugger_assert_monitor_start()` 恢復監聽所有本機偵錯程序。已送進 Windows 佇列的按鈕操作仍可能生效。
+要更改規則，先呼叫 `debugger_assert_monitor_stop(monitorId)`，再呼叫 `debugger_assert_monitor_start`。用 `autoIgnoreAll: false` 切換到只觀察模式。也可用完整的 `expectedPath` 限制在特定執行檔，再選擇 `ignoreTextContains` 或 `autoIgnoreAll: true`。呼叫 `debugger_assert_monitor_start()` 可恢復啟動時的預設。重啟監聽器會重新開始累積事件。已送進 Windows 佇列的按鈕操作仍可能生效。
 
 ## 使用方式與限制
 
